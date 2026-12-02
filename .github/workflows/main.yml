@@ -20,7 +20,7 @@ jobs:
           ARQUIVOS=(*.001 *.7z *.zip *.rar *.tar.xz *.tar.gz)
 
           if [ ${#ARQUIVOS[@]} -eq 0 ]; then
-            echo "Erro: nenhum arquivo (.001, .7z, .zip, .rar, .tar.xz, .tar.gz) encontrado na raiz do repositorio."
+            echo "Erro: nenhum arquivo compactado encontrado na raiz."
             ls -la
             exit 1
           fi
@@ -50,7 +50,6 @@ jobs:
 
           if [ -z "$(ls -A fonte 2>/dev/null)" ]; then
             echo "Erro: a pasta fonte ficou vazia apos a extracao."
-            ls -la temp
             exit 1
           fi
 
@@ -62,18 +61,30 @@ jobs:
 
       - name: Compilar APK
         run: |
-          PASTA_GRADLEW=$(find fonte -name "gradlew" -exec dirname {} \; | head -n 1)
-          PASTA_GRADLE=$(find fonte \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1 | xargs -r dirname)
+          ARQ_GRADLEW=$(find fonte -name 'gradlew' | head -n 1)
+          ARQ_GRADLE=$(find fonte -name 'build.gradle' -o -name 'build.gradle.kts' | head -n 1)
 
-          if [ -n "$PASTA_GRADLEW" ]; then
-            echo "A usar gradlew em: $PASTA_GRADLEW"
-            cd "$PASTA_GRADLEW"
+          if [ -n "$ARQ_GRADLEW" ]; then
+            PASTA=$(dirname "$ARQ_GRADLEW")
+            echo "A usar gradlew em: $PASTA"
+            cd "$PASTA"
             chmod +x ./gradlew
             ./gradlew assembleDebug --stacktrace
-          elif [ -n "$PASTA_GRADLE" ]; then
-            echo "Sem gradlew, a usar gradle do sistema em: $PASTA_GRADLE"
+          elif [ -n "$ARQ_GRADLE" ]; then
+            PASTA=$(dirname "$ARQ_GRADLE")
+            echo "A usar gradle do sistema em: $PASTA"
             sudo apt-get update -y && sudo apt-get install -y gradle
-            cd "$PASTA_GRADLE"
+            cd "$PASTA"
             gradle assembleDebug --stacktrace
           else
-            echo "Nenhum projeto Gradle encontrado dentro de
+            echo "Nenhum projeto Gradle encontrado dentro de fonte."
+            find fonte -maxdepth 4
+            exit 1
+          fi
+
+      - name: Salvar APK para download
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audiofx-debug-apk
+          path: "**/build/outputs/apk/**/*.apk"
